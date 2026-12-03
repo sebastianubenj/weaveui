@@ -27,6 +27,8 @@ Build the local DS package artifact with `npm run build:package --workspace @wea
 
 Copy `apps/store/.env.example` to `apps/store/.env` and set the Supabase project URL and public anon key to enable authentication. Configure the project's allowed email redirects for `/login` and `/reset-password` on your local and deployed origins. The forms require passwords of at least 15 characters; configure the backend password policy accordingly in [Supabase Auth](https://supabase.com/docs/guides/auth/password-security).
 
+For account-bound shipping addresses and demo cards, apply `supabase/migrations/202612030001_saved_checkout_data.sql` in the project's Supabase SQL Editor. New accounts start with no saved data. Guest changes stay in the current browser tab's session; only card display metadata and billing addresses are stored, never full card numbers or security codes.
+
 Registration and password recovery check compromised passwords on submission using the [Pwned Passwords range API](https://haveibeenpwned.com/API/v3#PwnedPasswords). Only a five-character SHA-1 prefix is sent, with response padding; the password and full hash stay in the browser. An unavailable check blocks submission and allows retry. This client check complements the backend policy.
 
 The demo bag persists product IDs and quantities in this browser. Catalog search results, the cart page, and checkout are pending design. Storybook's authentication flows use a simulated Supabase client and password checker, so interaction tests do not create real accounts or call either service.

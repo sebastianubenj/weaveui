@@ -49,5 +49,5 @@ export function ValidationForm({ children, onSubmit, ...props }: Omit<React.Comp
     if (first) { first.focus(); return; }
     onSubmit(event);
   }
-  return <ValidationContext.Provider value={{ errors, change: (id, value, rule, length) => { dirty.current.add(id); if (errors[id]) update(id, value, rule, length); }, blur: (id, value, rule, length) => { if (dirty.current.has(id) || errors[id]) update(id, value, rule, length); } }}><form {...props} noValidate onSubmit={submit}>{children}</form></ValidationContext.Provider>;
+  return <ValidationContext.Provider value={{ errors, change: (id, value, rule, length) => { dirty.current.add(id); if (errors[id]) update(id, value, rule, length); }, blur: (id, value, rule, length) => { if (dirty.current.has(id) || errors[id]) update(id, value, rule, length); }, clear: ids => { ids.forEach(id => dirty.current.delete(id)); setErrors(current => { const next = { ...current }; ids.forEach(id => { delete next[id]; }); return next; }); } }}><form {...props} noValidate onSubmit={submit}>{children}</form></ValidationContext.Provider>;
 }

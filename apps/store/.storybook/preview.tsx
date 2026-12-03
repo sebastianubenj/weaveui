@@ -7,6 +7,7 @@ import { badgeContrastConfig } from "../../../packages/ds/.storybook/badge-contr
 
 sb.mock(import("../src/lib/supabase.ts"));
 sb.mock(import("../src/lib/password-security.ts"));
+sb.mock(import("../src/lib/account-data.ts"));
 
 const withTheme: Decorator = (Story, context) => {
   const theme = context.globals.theme === "dark" ? "dark" : "light";
@@ -15,6 +16,10 @@ const withTheme: Decorator = (Story, context) => {
 };
 
 const preview: Preview = {
+  beforeEach: () => {
+    sessionStorage.removeItem("weave-guest-addresses");
+    sessionStorage.removeItem("weave-guest-demo-cards");
+  },
   decorators: [withTheme],
   globalTypes: {
     theme: {

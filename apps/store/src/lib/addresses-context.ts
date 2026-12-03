@@ -15,10 +15,16 @@ export interface Address {
 export interface AddressesState {
   addresses: Address[];
   defaultAddressId: string | null;
-  addAddress: (address: Address, makeDefault: boolean) => void;
-  deleteAddress: (id: string, replacementId?: string) => void;
-  updateAddress: (address: Address, makeDefault: boolean) => void;
-  setDefaultAddressId: (id: string) => void;
+  loading: boolean;
+  loadError: boolean;
+  pending: boolean;
+  error: string | null;
+  retry: () => void;
+  clearError: () => void;
+  addAddress: (address: Address, makeDefault: boolean) => Promise<boolean>;
+  deleteAddress: (id: string, replacementId?: string) => Promise<boolean>;
+  updateAddress: (address: Address, makeDefault: boolean) => Promise<boolean>;
+  setDefaultAddressId: (id: string) => Promise<boolean>;
 }
 
 export const AddressesContext = createContext<AddressesState | null>(null);

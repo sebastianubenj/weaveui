@@ -16,6 +16,8 @@ import { PRODUCTS } from "@/lib/catalog";
 import { clearBag } from "@/lib/bag";
 import { PaymentMethodsProvider } from "@/lib/payment-methods-provider";
 import { AddressesProvider } from "@/lib/addresses-provider";
+import { useAddresses } from "@/lib/addresses-context";
+import { usePaymentMethods } from "@/lib/payment-methods-context";
 import type { ConfirmedOrder } from "@/views/order-confirmed/order-confirmed";
 
 const ExpiredLink = lazy(() =>
@@ -74,6 +76,12 @@ function StoreRoute({ showBag = false, showCheckout = false, showConfirmation = 
   const { productId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const addresses = useAddresses();
+  const cards = usePaymentMethods();
+  const needsAddresses = showCheckout || showSavedAddresses || showPaymentMethods;
+  const needsCards = showCheckout || showPaymentMethods;
+  if ((needsAddresses && addresses.loading) || (needsCards && cards.loading)) return <div role="status">Loading saved information…</div>;
+  if ((needsAddresses && addresses.loadError) || (needsCards && cards.loadError)) return <div><p role="alert">Unable to load your saved information. Please try again.</p><Button onClick={() => { if (addresses.loadError) addresses.retry(); if (cards.loadError) cards.retry(); }}>Try again</Button></div>;
   const confirmedOrder = showConfirmation ? location.state as ConfirmedOrder | null : null;
   if (showConfirmation && !confirmedOrder) return <Navigate to="/" replace />;
   const product = productId ? PRODUCTS.find((item) => item.id === productId) : undefined;

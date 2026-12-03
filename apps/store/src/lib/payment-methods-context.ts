@@ -6,10 +6,16 @@ export type PaymentCard = { id: string; brand: string; last4: string; type?: str
 export interface PaymentMethodsState {
   cards: PaymentCard[];
   defaultCardId: string | null;
-  addCard: (card: PaymentCard, makeDefault: boolean) => void;
-  deleteCard: (id: string, replacementId?: string) => void;
-  setDefaultCardId: (id: string) => void;
-  updateBillingAddress: (id: string, address: BillingAddress) => void;
+  loading: boolean;
+  loadError: boolean;
+  pending: boolean;
+  error: string | null;
+  retry: () => void;
+  clearError: () => void;
+  addCard: (card: PaymentCard, makeDefault: boolean) => Promise<boolean>;
+  deleteCard: (id: string, replacementId?: string) => Promise<boolean>;
+  setDefaultCardId: (id: string) => Promise<boolean>;
+  updateBillingAddress: (id: string, address: BillingAddress) => Promise<boolean>;
 }
 export const PaymentMethodsContext = createContext<PaymentMethodsState | null>(null);
 export function usePaymentMethods() {

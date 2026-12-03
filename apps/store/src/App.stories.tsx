@@ -1,4 +1,4 @@
-import { StrictMode } from "react";
+import { StrictMode, useState } from "react";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import type { AuthChangeEvent, Session, AuthError } from "@supabase/supabase-js";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -10,8 +10,10 @@ import { BAG_STORAGE_KEY } from "./lib/bag";
 import { checkCompromisedPassword } from "./lib/password-security";
 import { exampleSession, supabase as mockSupabase } from "./lib/__mocks__/supabase";
 import { getSupabase } from "./lib/supabase";
+import { failAccountWrite, failAddressLoad, resetAccountData, restoreAddressLoad, useEmptyAccountData } from "./lib/__mocks__/account-data";
 
 const mockAuth = mocked(mockSupabase.auth, true);
+let setTestSession: (session: Session | null) => void = () => {};
 
 function HistoryControls() {
   const navigate = useNavigate();
@@ -19,13 +21,20 @@ function HistoryControls() {
   return <div><button type="button" onClick={() => navigate(-1)}>Browser back</button><button type="button" onClick={() => navigate(1)}>Browser forward</button><output aria-label="Current path">{location.pathname}</output></div>;
 }
 
+function RemountableApp() {
+  const [version, setVersion] = useState(0);
+  return <><App key={version} /><button type="button" onClick={() => setVersion(value => value + 1)}>Reload app</button></>;
+}
+
 function resetSupabaseMock(initialSession: Session | null = null) {
+  resetAccountData();
   let session = initialSession;
   const listeners = new Set<(event: AuthChangeEvent, session: Session | null) => void | Promise<void>>();
   const changeSession = (next: Session | null, event: AuthChangeEvent) => {
     session = next;
     listeners.forEach((listener) => { void listener(event, next); });
   };
+  setTestSession = next => changeSession(next, next ? "SIGNED_IN" : "SIGNED_OUT");
   mockAuth.getSession.mockReset().mockImplementation(async () => session ? ({ data: { session }, error: null }) : ({ data: { session: null }, error: null }));
   mockAuth.onAuthStateChange.mockReset().mockImplementation((listener) => {
     listeners.add(listener);
@@ -549,6 +558,95 @@ export const DirectAddressEdit: Story = {
   },
 };
 
+export const AccountDataLoadFailure: Story = {
+  parameters: { route: "/saved-addresses" },
+  beforeEach: () => { resetSupabaseMock(exampleSession); failAddressLoad(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Unable to load your saved information.");
+    restoreAddressLoad();
+    await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+    await expect(await canvas.findByRole("heading", { name: "Home" })).toBeVisible();
+  },
+};
+
+export const GuestAddressSession: Story = {
+  parameters: { route: "/saved-addresses" },
+  render: () => <RemountableApp />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement); const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add new address" }));
+    await userEvent.type(canvas.getByLabelText("First name"), "Alex");
+    await userEvent.type(canvas.getByLabelText("Last name"), "Doe");
+    await userEvent.type(canvas.getByLabelText("Street address"), "789 Market Street");
+    await userEvent.type(canvas.getByLabelText("City"), "New York");
+    await userEvent.click(canvas.getByRole("combobox", { name: "State" }));
+    await userEvent.click(await body.findByRole("option", { name: "NY" }));
+    await userEvent.type(canvas.getByLabelText("ZIP code"), "10001");
+    await userEvent.type(canvas.getByLabelText("Address name"), "Studio");
+    await userEvent.click(canvas.getByRole("button", { name: "Save address" }));
+    await expect(await canvas.findByRole("heading", { name: "Studio" })).toBeVisible();
+    await waitFor(() => expect(sessionStorage.getItem("weave-guest-addresses")).toContain("Studio"));
+    await userEvent.click(canvas.getByRole("button", { name: "Reload app" }));
+    await expect(await canvas.findByRole("heading", { name: "Studio" })).toBeVisible();
+  },
+};
+
+export const AccountAddressPersistence: Story = {
+  parameters: { route: "/saved-addresses" },
+  beforeEach: () => { resetSupabaseMock(exampleSession); useEmptyAccountData(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement); const body = within(document.body);
+    await expect(await canvas.findByRole("heading", { name: "No saved addresses yet" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Add new address" }));
+    await userEvent.type(canvas.getByLabelText("First name"), "Alex");
+    await userEvent.type(canvas.getByLabelText("Last name"), "Doe");
+    await userEvent.type(canvas.getByLabelText("Street address"), "789 Market Street");
+    await userEvent.type(canvas.getByLabelText("City"), "New York");
+    await userEvent.click(canvas.getByRole("combobox", { name: "State" }));
+    await userEvent.click(await body.findByRole("option", { name: "NY" }));
+    await userEvent.type(canvas.getByLabelText("ZIP code"), "10001");
+    await userEvent.type(canvas.getByLabelText("Address name"), "Studio");
+    failAccountWrite();
+    await userEvent.click(canvas.getByRole("button", { name: "Save address" }));
+    await expect(await canvas.findByRole("alert")).toHaveTextContent("Couldn’t save your changes. Please try again.");
+    await expect(canvas.getByLabelText("Street address")).toHaveValue("789 Market Street");
+    await userEvent.click(canvas.getByRole("button", { name: "Save address" }));
+    await expect(await canvas.findByRole("heading", { name: "Studio" })).toBeVisible();
+    await expect(within(canvas.getByRole("heading", { name: "Studio" }).closest("article")!).getByText("Default")).toBeVisible();
+    setTestSession({ ...exampleSession, user: { ...exampleSession.user, id: "another-user" } });
+    await expect(await canvas.findByRole("heading", { name: "No saved addresses yet" })).toBeVisible();
+    await expect(canvas.queryByRole("heading", { name: "Studio" })).not.toBeInTheDocument();
+    setTestSession(exampleSession);
+    await expect(await canvas.findByRole("heading", { name: "Studio" })).toBeVisible();
+  },
+};
+
+export const AccountCardPersistence: Story = {
+  parameters: { route: "/payment-methods" },
+  beforeEach: () => { resetSupabaseMock(exampleSession); useEmptyAccountData(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement); const body = within(document.body);
+    await expect(await canvas.findByRole("heading", { name: "No saved payment methods yet" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Add new card" }));
+    await expect(canvas.queryByRole("checkbox", { name: "Set as default payment method" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Use test card" }));
+    await userEvent.type(canvas.getByLabelText("Street address"), "789 Billing Road");
+    await userEvent.type(canvas.getByLabelText("City"), "New York");
+    await userEvent.click(canvas.getByRole("combobox", { name: "State" }));
+    await userEvent.click(await body.findByRole("option", { name: "NY" }));
+    await userEvent.type(canvas.getByLabelText("ZIP code"), "10001");
+    await userEvent.click(canvas.getByRole("button", { name: "Save card" }));
+    const card = (await canvas.findByText("Visa ····4242")).closest("article")!;
+    await expect(within(card).getByText("Default")).toBeVisible();
+    await expect(within(card).getByText("789 Billing Road")).toBeVisible();
+    setTestSession({ ...exampleSession, user: { ...exampleSession.user, id: "another-user" } });
+    await expect(await canvas.findByRole("heading", { name: "No saved payment methods yet" })).toBeVisible();
+    setTestSession(exampleSession);
+    await expect(await canvas.findByText("789 Billing Road")).toBeVisible();
+  },
+};
+
 export const SavedAddressesFlow: Story = {
   parameters: { route: "/" },
   beforeEach: () => {
@@ -736,6 +834,44 @@ export const CheckoutFormValidation: Story = {
     await expect(canvas.getByText("Enter the 3-digit security code.")).toBeVisible();
   },
 };
+
+export const CheckoutTestCard: Story = {
+  parameters: { route: "/checkout" },
+  beforeEach: () => { localStorage.setItem(BAG_STORAGE_KEY, JSON.stringify([{ productId: "sp-16", quantity: 1 }])); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Change payment method" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Add new card" }));
+    await expect(canvas.getByText("Testing this demo?")).toBeVisible();
+    await expect(canvas.getByText("Use test card details to explore the payment flow.")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save and use card" }));
+    await expect(canvas.getByText("Enter your card number.")).toBeVisible();
+    const setDefault = canvas.getByRole("checkbox", { name: "Set as default payment method" });
+    await userEvent.click(setDefault);
+    await userEvent.click(canvas.getByRole("button", { name: "Use test card" }));
+    await expect(canvas.getByLabelText("Cardholder name")).toHaveValue("Alex Doe");
+    await expect(canvas.getByLabelText("Card number")).toHaveValue("4242 4242 4242 4242");
+    const year = String((new Date().getFullYear() + 5) % 100).padStart(2, "0");
+    await expect(canvas.getByLabelText("Expiration date")).toHaveValue(`12/${year}`);
+    await expect(canvas.getByLabelText("Security code")).toHaveValue("123");
+    await expect(canvas.getByRole("img", { name: "Visa" })).toBeVisible();
+    await expect(canvas.queryByText("Enter your card number.")).not.toBeInTheDocument();
+    await expect(setDefault).toBeChecked();
+    await expect(canvas.getByRole("checkbox", { name: "Use shipping address as billing address" })).toBeChecked();
+    await userEvent.clear(canvas.getByLabelText("Cardholder name"));
+    await userEvent.type(canvas.getByLabelText("Cardholder name"), "Sam Doe");
+    await userEvent.click(canvas.getByRole("button", { name: "Save and use card" }));
+    const payment = within(canvas.getByRole("heading", { name: "Payment method" }).closest("section")!);
+    await expect(payment.getByText("Visa ····4242")).toBeVisible();
+    await expect(payment.getByText("Default")).toBeVisible();
+    await waitFor(() => expect(sessionStorage.getItem("weave-guest-demo-cards")).not.toBeNull());
+    const saved = JSON.parse(sessionStorage.getItem("weave-guest-demo-cards")!);
+    expect(saved.cards.at(-1)).toMatchObject({ brand: "Visa", last4: "4242" });
+    expect(saved.cards.at(-1)).not.toHaveProperty("number");
+    expect(saved.cards.at(-1)).not.toHaveProperty("security");
+  },
+};
+export const CheckoutTestCardMobile: Story = { ...CheckoutTestCard, globals: { viewport: { value: "mobile1", isRotated: false } } };
 
 export const CheckoutCardBrands: Story = {
   parameters: { route: "/checkout" },

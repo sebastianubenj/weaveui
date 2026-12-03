@@ -43,12 +43,42 @@ export const AddCard: Story = {
     await expect(within(original).getByText("Default")).toBeVisible();
   },
 };
+export const TestCard: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Add new card" }));
+    await expect(canvas.getByText("Testing this demo?")).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "Save card" }));
+    await expect(canvas.getByText("Enter your card number.")).toBeVisible();
+    const useShipping = canvas.getByRole("checkbox", { name: "Use default shipping address as billing address" });
+    await userEvent.click(useShipping);
+    await userEvent.type(canvas.getByLabelText("Street address"), "100 Billing Road");
+    await userEvent.type(canvas.getByLabelText("City"), "New York");
+    await userEvent.click(canvas.getByRole("combobox", { name: "State" }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: "NY" }));
+    await userEvent.type(canvas.getByLabelText("ZIP code"), "10001");
+    await userEvent.click(canvas.getByRole("button", { name: "Use test card" }));
+    await expect(canvas.getByLabelText("Cardholder name")).toHaveValue("Alex Doe");
+    await expect(canvas.getByLabelText("Card number")).toHaveValue("4242 4242 4242 4242");
+    await expect(canvas.getByLabelText("Security code")).toHaveValue("123");
+    await expect(canvas.queryByText("Enter your card number.")).not.toBeInTheDocument();
+    await expect(useShipping).not.toBeChecked();
+    await expect(canvas.getByRole("checkbox", { name: "Set as default payment method" })).not.toBeChecked();
+    await expect(canvas.getByLabelText("Street address")).toHaveValue("100 Billing Road");
+    await userEvent.click(canvas.getByRole("button", { name: "Save card" }));
+    const newCard = canvas.getByText("100 Billing Road").closest("article")!;
+    await expect(within(newCard).getByText("Visa ····4242")).toBeVisible();
+    await expect(within(newCard).queryByText("Default")).not.toBeInTheDocument();
+  },
+};
+export const TestCardMobile: Story = { ...TestCard, globals: { viewport: { value: "mobile1", isRotated: false } } };
 export const EditBillingAddress: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); const body = within(document.body);
     await userEvent.click(canvas.getByRole("button", { name: "Options for Visa ending in 4242" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Edit billing address" }));
     await expect(canvas.getByRole("heading", { name: "Edit billing address" })).toBeVisible();
+    await expect(canvas.queryByText("Testing this demo?")).not.toBeInTheDocument();
     await expect(canvas.getByLabelText("Street address")).toHaveValue("456 Main Street");
     await expect(canvas.queryByLabelText("Card number")).toBeNull();
     await expect(canvas.queryByRole("checkbox")).toBeNull();

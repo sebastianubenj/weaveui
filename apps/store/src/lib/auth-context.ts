@@ -3,6 +3,7 @@ import * as React from "react";
 export interface AuthState {
   ready: boolean;
   loggedIn: boolean;
+  userId: string | null;
   linkError: boolean;
   error?: string;
   clearLinkError: () => void;
@@ -13,6 +14,7 @@ export interface AuthState {
 export const AuthContext = React.createContext<AuthState>({
   ready: true,
   loggedIn: false,
+  userId: null,
   linkError: false,
   clearLinkError: () => {},
   retry: () => {},
